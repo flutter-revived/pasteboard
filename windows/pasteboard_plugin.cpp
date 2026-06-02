@@ -425,7 +425,11 @@ void PasteboardPlugin::HandleMethodCall(
       result->Success();
       return;
     }
-    if (!OpenClipboard(nullptr)) {
+    // Acquire via ScopedClipboard so the open is retried: another process can
+    // briefly hold the clipboard, and a bare OpenClipboard with no retry would
+    // spuriously fail (e.g. a read issued right after a copy/write).
+    ScopedClipboard clipboard;
+    if (!clipboard.Acquire(nullptr)) {
       result->Error("0", "open clipboard failed");
       return;
     }
@@ -441,9 +445,10 @@ void PasteboardPlugin::HandleMethodCall(
           std::wstring wide_filename(filename);
           file_list.emplace_back(wide_to_utf8(wide_filename));
         }
+        GlobalUnlock(handle);
       }
     }
-    CloseClipboard();
+    // ScopedClipboard's destructor closes the clipboard at scope exit.
     result->Success(flutter::EncodableValue(file_list));
   } else if (method_call.method_name() == "writeFiles") {
     auto *arguments = method_call.arguments();
@@ -538,14 +543,16 @@ void PasteboardPlugin::HandleMethodCall(
 	  return;
   }
 
-	if (!OpenClipboard(nullptr)) {
+	// Acquire via ScopedClipboard so the open is retried instead of failing on
+	// transient contention; the destructor closes the clipboard at scope exit.
+	ScopedClipboard clipboard;
+	if (!clipboard.Acquire(nullptr)) {
 		result->Error("0", "open clipboard failed");
 		return;
 	}
 	HANDLE hClipboardData = GetClipboardData(CF_HTML);
 	if (hClipboardData == NULL) {
 		result->Success();
-		CloseClipboard();
 		return;
 	}
 	else {
@@ -556,7 +563,6 @@ void PasteboardPlugin::HandleMethodCall(
 		result->Success(flutter::EncodableValue(str));
 		GlobalUnlock(hClipboardData);
 	}
-	CloseClipboard();
   }
   else {
   result->NotImplemented();
