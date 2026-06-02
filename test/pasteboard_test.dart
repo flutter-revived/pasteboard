@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pasteboard/pasteboard.dart';
@@ -84,5 +86,23 @@ void main() {
 
       expect(await Pasteboard.files(), isEmpty);
     });
+  });
+
+  group('text', () {
+    // On Windows the getter reads through the native `text` channel; on other
+    // platforms it uses Flutter's clipboard, which this channel mock can't
+    // intercept, so these assertions are Windows-only.
+    test('invokes "text" and returns the value', () async {
+      mockChannel((_) async => 'hello clipboard');
+
+      expect(await Pasteboard.text, 'hello clipboard');
+      expect(log.single.method, 'text');
+    }, skip: !Platform.isWindows);
+
+    test('returns null when the platform provides no text', () async {
+      mockChannel((_) async => null);
+
+      expect(await Pasteboard.text, isNull);
+    }, skip: !Platform.isWindows);
   });
 }

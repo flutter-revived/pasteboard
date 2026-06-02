@@ -78,6 +78,12 @@ class PasteboardPlatformIO implements PasteboardPlatform {
 
   @override
   Future<String?> get text async {
+    // On Windows, read CF_UNICODETEXT through the native handler, which retries
+    // clipboard acquisition (see the windows plugin's `text` case). Other
+    // platforms fall back to Flutter's clipboard.
+    if (Platform.isWindows) {
+      return await _channel.invokeMethod<Object>('text') as String?;
+    }
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     return data?.text;
   }

@@ -450,6 +450,33 @@ void PasteboardPlugin::HandleMethodCall(
     }
     // ScopedClipboard's destructor closes the clipboard at scope exit.
     result->Success(flutter::EncodableValue(file_list));
+  } else if (method_call.method_name() == "text") {
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+      result->Success();
+      return;
+    }
+    // Same ScopedClipboard acquire-with-retry as the other read handlers, so a
+    // text read issued right after a clipboard change doesn't spuriously fail
+    // while another process still briefly owns the clipboard.
+    ScopedClipboard clipboard;
+    if (!clipboard.Acquire(nullptr)) {
+      result->Error("0", "open clipboard failed");
+      return;
+    }
+    auto handle = GetClipboardData(CF_UNICODETEXT);
+    if (!handle) {
+      result->Success();
+      return;
+    }
+    auto *text = static_cast<wchar_t *>(GlobalLock(handle));
+    if (!text) {
+      result->Success();
+      return;
+    }
+    std::wstring wide_text(text);
+    GlobalUnlock(handle);
+    // ScopedClipboard's destructor closes the clipboard at scope exit.
+    result->Success(flutter::EncodableValue(wide_to_utf8(wide_text)));
   } else if (method_call.method_name() == "writeFiles") {
     auto *arguments = method_call.arguments();
     auto files = std::get_if<std::vector<flutter::EncodableValue>>(arguments);
